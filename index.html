@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Restoran Sipariş Sistemi</title>
+<script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database.js"></script>
+<style>
+body { font-family: Arial, sans-serif; margin:0; padding:0; background:#f4f4f4; }
+header { background:#333; color:white; text-align:center; padding:15px; }
+nav { display:flex; justify-content:space-around; background:#444; }
+nav button { flex:1; padding:10px; border:none; background:#444; color:white; cursor:pointer; }
+nav button.active { background:#222; }
+section { display:none; padding:15px; }
+section.active { display:block; }
+.menu-item, .order { background:white; padding:10px; margin:5px 0; border-radius:6px; display:flex; justify-content:space-between; align-items:center; }
+.menu-item button, .order button { padding:5px 8px; border:none; border-radius:5px; cursor:pointer; }
+.add-btn { background:green; color:white; }
+.ready-btn { background:orange; color:white; }
+.edit-btn { background:blue; color:white; }
+.delete-btn { background:red; color:white; }
+</style>
+</head>
+<body>
+
+<header><h1>🍴 Restoran Sipariş Sistemi</h1></header>
+<nav>
+  <button class="tab active" data-target="menu">Menü</button>
+  <button class="tab" data-target="orders">Alınan Siparişler</button>
+  <button class="tab" data-target="ready">Çıkan Siparişler</button>
+</nav>
+
+<section id="menu" class="active">
+  <h2>Menü</h2>
+  <div id="menu-list"></div>
+  <hr>
+  <input type="text" id="masaNo" placeholder="Masa No">
+  <input type="text" id="paketBolge" placeholder="Paket Servis Bölgesi">
+  <button onclick="confirmOrder()">Siparişi Onayla</button>
+</section>
+
+<section id="orders">
+  <h2>Alınan Siparişler</h2>
+  <div id="orders-list"></div>
+</section>
+
+<section id="ready">
+  <h2>Çıkan Siparişler</h2>
+  <div id="ready-list"></div>
+</section>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyBn_Hs0AsIfvlb9XkTAlFud34Sq_YSTpXc",
+  authDomain: "emir-8f12d.firebaseapp.com",
+  databaseURL: "https://emir-8f12d-default-rtdb.firebaseio.com",
+  projectId: "emir-8f12d",
+  storageBucket: "emir-8f12d.appspot.com",
+  messagingSenderId: "376550903339",
+  appId: "1:376550903339:web:58f36de771c9634d85246e"
+};
+const app = firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// Menü listesi
+const menu = [
+  { name: "Çiğköfte 5 parça", price: 1500 },
+  { name: "Çiğköfte 10 parça", price: 3000 },
+  { name: "Çiğköfte 15 parça", price: 4000 },
+  { name: "Çiğköfte 21 parça", price: 5000 },
+  { name: "Tavuk Pilav", price: 2500 },
+  { name: "Ekstra Tavuklu Pilav", price: 3500 },
+  { name: "Köfte Ekmek", price: 3000 },
+  { name: "Köfte Lavaş", price: 3000 },
+  { name: "Köfte Pilav", price: 5000 },
+  { name: "Ekstra Köfte", price: 1000 },
+  { name: "Su", price: 250 },
+  { name: "İçecek", price: 500 }
+];
+
+let currentOrder = [];
+
+// Menü yükle
+const menuList = document.getElementById("menu-list");
+menu.forEach((item, i) => {
+  const div = document.createElement("div");
+  div.className = "menu-item";
+  div.innerHTML = `<span>${item.name} - ${item.price} IQD</span>
+                   <button class="add-btn" onclick="addToOrder(${i})">+</button>`;
+  menuList.appendChild(div);
+});
+
+function addToOrder(index) {
+  currentOrder.push(menu[index]);
+  alert(menu[index].name + " eklendi!");
+}
+
+function confirmOrder() {
+  if(currentOrder.length===0) { alert("Lütfen ürün seçin!"); return; }
+  const masa = document.getElementById("masaNo").value || "Paket";
+  const bolge = document.getElementById("paketBolge").value || "-";
+  const time = new Date().toLocaleTimeString();
+  db.ref("orders").push({ items: currentOrder, masa, bolge, time, status:"pending" });
+  currentOrder=[];
+  document.getElementById("masaNo").value="";
+  document.getElementById("paketBolge").value="";
+  alert("Sipariş kaydedildi!");
+}
+
+// Siparişleri dinle
+const ordersList = document.getElementById("orders-list");
+const readyList = document.getElementById("ready-list");
+
+db.ref("orders").on("value", snapshot => {
+  ordersList.innerHTML = "";
+  readyList.innerHTML = "";
+  const data = snapshot.val();
+  if(!data) return;
+  Object.keys(data).forEach(id => {
+    const order = data[id];
+    const div = document.createElement("div");
+    div.className = "order";
+    div.innerHTML = `<b>Masa:</b> ${order.masa} | <b>Bölge:</b> ${order.bolge}<br>
+                     <b>Saat:</b> ${order.time}<br>
+                     <b>Ürünler:</b> ${order.items.map(i=>i.name).join(", ")}`;
+
+    if(order.status==="pending") {
+      const readyBtn = document.createElement("button");
+      readyBtn.className="ready-btn";
+      readyBtn.innerText="Hazır";
+      readyBtn.onclick = ()=> db.ref("orders/"+id).update({ status:"ready" });
+      const editBtn = document.createElement("button");
+      editBtn.className="edit-btn";
+      editBtn.innerText="Düzenle";
+      editBtn.onclick = ()=> editOrder(id, order);
+      const delBtn = document.createElement("button");
+      delBtn.className="delete-btn";
+      delBtn.innerText="Sil";
+      delBtn.onclick = ()=> db.ref("orders/"+id).remove();
+      div.appendChild(readyBtn);
+      div.appendChild(editBtn);
+      div.appendChild(delBtn);
+      ordersList.appendChild(div);
+    } else {
+      readyList.appendChild(div);
+    }
+  });
+});
+
+function editOrder(id, order) {
+  const newMasa = prompt("Masa No veya Paket:", order.masa);
+  const newBolge = prompt("Bölge:", order.bolge);
+  db.ref("orders/"+id).update({ masa:newMasa, bolge:newBolge });
+}
+
+// Sekmeler
+document.querySelectorAll(".tab").forEach(btn=>{
+  btn.addEventListener("click", ()=>{
+    document.querySelectorAll("section").forEach(s=>s.classList.remove("active"));
+    document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(btn.dataset.target).classList.add("active");
+  });
+});
+</script>
+</body>
+</html>
